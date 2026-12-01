@@ -762,7 +762,7 @@ void showQualitesInfo(LiveRoomController controller) {
                 offsetFromTop: i,
               );
             }
-            controller.getPlayUrl();
+            controller.getPlayUrl(userInitiated: true);
           },
         );
       },

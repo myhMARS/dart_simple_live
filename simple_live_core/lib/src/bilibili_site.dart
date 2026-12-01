@@ -201,11 +201,17 @@ class BiliBiliSite implements LiveSite {
       header: await getHeader(),
     );
     var streamList = result["data"]["playurl_info"]["playurl"]["stream"];
+    // 服务端可能无视请求的 qn（未登录/登录过期时会被压到 250 超清），
+    // 记录实际下发的清晰度，交给上层校验并提示。
+    dynamic actualQn;
     for (var streamItem in streamList) {
       var formatList = streamItem["format"];
       for (var formatItem in formatList) {
         var codecList = formatItem["codec"];
         for (var codecItem in codecList) {
+          actualQn ??= int.tryParse(
+            codecItem["current_qn"]?.toString() ?? "",
+          );
           var urlList = codecItem["url_info"];
           var baseUrl = codecItem["base_url"].toString();
           for (var urlItem in urlList) {
@@ -231,6 +237,7 @@ class BiliBiliSite implements LiveSite {
         "user-agent":
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36 Edg/115.0.1901.188"
       },
+      actualQuality: actualQn,
     );
   }
 

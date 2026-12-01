@@ -54,6 +54,29 @@ class BiliBiliAccountService extends GetxService {
     }
   }
 
+  /// 静默校验当前 Cookie 是否仍然有效。
+  /// 返回 true=有效，false=已失效（会自动清除登录态），null=无法确认。
+  Future<bool?> checkLoginState() async {
+    if (cookie.isEmpty) {
+      return false;
+    }
+    try {
+      var result = await HttpClient.instance.getJson(
+        "https://api.bilibili.com/x/member/web/account",
+        header: {
+          "Cookie": cookie,
+        },
+      );
+      if (result is Map && result["code"] == 0) {
+        return true;
+      }
+      logout();
+      return false;
+    } catch (_) {
+      return null;
+    }
+  }
+
   void setSite() {
     var site = (Sites.allSites[Constant.kBiliBili]!.liveSite as BiliBiliSite);
     site.userId = uid;

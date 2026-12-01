@@ -20,6 +20,7 @@ import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/models/db/history.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
 import 'package:simple_live_app/modules/settings/danmu_settings_page.dart';
+import 'package:simple_live_app/services/bilibili_account_service.dart';
 import 'package:simple_live_app/services/db_service.dart';
 import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/widgets/desktop_refresh_button.dart';
@@ -406,16 +407,30 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     return qualityLevel;
   }
 
-  Future<void> getPlayUrl() async {
+  Future<void> getPlayUrl({bool userInitiated = false}) async {
     playUrls.clear();
-    currentQualityInfo.value = qualites[currentQuality].quality;
+    final requestedIndex = currentQuality;
+    final requestedQuality = qualites[requestedIndex].quality;
+    currentQualityInfo.value = requestedQuality;
     currentLineInfo.value = "";
     currentLineIndex = -1;
     var playUrl = await site.liveSite
-        .getPlayUrls(detail: detail.value!, quality: qualites[currentQuality]);
+        .getPlayUrls(detail: detail.value!, quality: qualites[requestedIndex]);
     if (playUrl.urls.isEmpty) {
       SmartDialog.showToast("无法读取播放地址");
       return;
+    }
+    // 服务端可能降级清晰度（B 站未登录/登录过期时会压到 720P），
+    // 把界面回退到实际下发的档位，避免标签与实际画面不一致。
+    final actualQuality = playUrl.actualQuality;
+    int? actualIndex;
+    if (actualQuality != null) {
+      actualIndex =
+          qualites.indexWhere((item) => item.data == actualQuality);
+      if (actualIndex >= 0 && actualIndex != requestedIndex) {
+        currentQuality = actualIndex;
+        currentQualityInfo.value = qualites[actualIndex].quality;
+      }
     }
     playUrls.value = playUrl.urls;
     playHeaders = playUrl.headers;
@@ -424,6 +439,60 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     //重置错误次数
     mediaErrorRetryCount = 0;
     await initPlaylist();
+    if (actualIndex != null &&
+        actualIndex >= 0 &&
+        actualIndex != requestedIndex) {
+      await _notifyQualityFallback(
+        requestedIndex: requestedIndex,
+        actualIndex: actualIndex,
+        userInitiated: userInitiated,
+      );
+    }
+  }
+
+  /// 清晰度被服务端降级时给出提示；B 站登录过期会在这里确认登录态并提醒。
+  Future<void> _notifyQualityFallback({
+    required int requestedIndex,
+    required int actualIndex,
+    required bool userInitiated,
+  }) async {
+    final requested = qualites[requestedIndex].quality;
+    final actual = qualites[actualIndex].quality;
+    // 列表按清晰度从高到低排列，索引变大说明被降级。
+    final downgraded = requestedIndex < actualIndex;
+    if (!downgraded) {
+      if (userInitiated) {
+        SmartDialog.showToast("已切换为“$actual”");
+      }
+      return;
+    }
+    if (site.id == Constant.kBiliBili) {
+      final account = BiliBiliAccountService.instance;
+      if (account.cookie.isNotEmpty) {
+        final valid = await account.checkLoginState();
+        if (valid == false) {
+          SmartDialog.showToast("哔哩哔哩登录已过期，请重新登录；当前按“$actual”播放");
+          return;
+        }
+        if (!userInitiated) {
+          return;
+        }
+        if (valid == null) {
+          SmartDialog.showToast("无法确认哔哩哔哩登录状态；当前按“$actual”播放");
+          return;
+        }
+        SmartDialog.showToast("“$requested”当前不可用，已切换为“$actual”");
+        return;
+      }
+      if (!userInitiated) {
+        return;
+      }
+      SmartDialog.showToast("“$requested”需要登录哔哩哔哩；当前按“$actual”播放");
+      return;
+    }
+    if (userInitiated) {
+      SmartDialog.showToast("“$requested”当前不可用，已切换为“$actual”");
+    }
   }
 
   void changePlayLine(int index) {
@@ -734,7 +803,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
               offsetFromTop: currentQuality,
             );
           }
-          getPlayUrl();
+          getPlayUrl(userInitiated: true);
         },
         child: ListView.builder(
           itemCount: qualites.length,
