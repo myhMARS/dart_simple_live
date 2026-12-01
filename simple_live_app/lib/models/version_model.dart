@@ -13,6 +13,7 @@ class VersionModel {
     required this.versionNum,
     required this.versionDesc,
     required this.downloadUrl,
+    this.apkUrl = '',
   });
 
   factory VersionModel.fromJson(Map<String, dynamic> json) => VersionModel(
@@ -20,12 +21,16 @@ class VersionModel {
         versionNum: asT<int>(json['version_num'])!,
         versionDesc: asT<String>(json['version_desc'])!,
         downloadUrl: asT<String>(json['download_url'])!,
+        apkUrl: asT<String>(json['apk_url']) ?? '',
       );
 
   String version;
   int versionNum;
   String versionDesc;
   String downloadUrl;
+
+  /// APK 直链，为空时使用 release 的 latest/download 地址。
+  String apkUrl;
 
   @override
   String toString() {
@@ -37,5 +42,6 @@ class VersionModel {
         'version_num': versionNum,
         'version_desc': versionDesc,
         'download_url': downloadUrl,
+        'apk_url': apkUrl,
       };
 }

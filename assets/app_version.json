@@ -1,7 +1,8 @@
 {
-  "version": "1.15.1",
-  "version_num": 11501,
-  "version_desc": "- 清晰度切换改为通用事务逻辑：取流失败时回滚到正在播放的清晰度并提示，不再出现标签变了画面没变\n- 清晰度降级检测与 B 站登录过期提醒继续生效\n- 保留清晰度记忆、斗鱼扫码登录等改动",
+  "version": "1.16.0",
+  "version_num": 11600,
+  "version_desc": "- 检查更新改为应用内下载 APK 并拉起系统安装器，不再跳转网页\n- 下载过程有进度显示和取消，首次安装需允许“安装未知应用”\n- 清晰度校验/切换回滚与 B 站登录过期提醒继续生效",
   "prerelease": false,
-  "download_url": "https://github.com/myhMARS/dart_simple_live/releases/latest"
+  "download_url": "https://github.com/myhMARS/dart_simple_live/releases/latest",
+  "apk_url": "https://github.com/myhMARS/dart_simple_live/releases/latest/download/app-release.apk"
 }
