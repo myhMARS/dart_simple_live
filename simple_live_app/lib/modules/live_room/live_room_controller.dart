@@ -70,6 +70,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   var currentQuality = -1;
   var currentQualityInfo = "".obs;
 
+  /// 最近一次成功开始播放的清晰度索引，切换失败时用它回滚界面。
+  int _playingQualityIndex = -1;
+
   /// 线路数据
   RxList<String> playUrls = RxList<String>();
 
@@ -407,17 +410,23 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     return qualityLevel;
   }
 
+  /// 切换清晰度。取流成功前不改动当前播放状态，失败时回滚，
+  /// 所有平台共用这套逻辑；[userInitiated] 用于区分手动切换与自动选档。
   Future<void> getPlayUrl({bool userInitiated = false}) async {
-    playUrls.clear();
     final requestedIndex = currentQuality;
-    final requestedQuality = qualites[requestedIndex].quality;
-    currentQualityInfo.value = requestedQuality;
-    currentLineInfo.value = "";
-    currentLineIndex = -1;
-    var playUrl = await site.liveSite
-        .getPlayUrls(detail: detail.value!, quality: qualites[requestedIndex]);
+    LivePlayUrl playUrl;
+    try {
+      playUrl = await site.liveSite.getPlayUrls(
+        detail: detail.value!,
+        quality: qualites[requestedIndex],
+      );
+    } catch (e) {
+      Log.logPrint(e);
+      _handlePlayUrlFailure(userInitiated);
+      return;
+    }
     if (playUrl.urls.isEmpty) {
-      SmartDialog.showToast("无法读取播放地址");
+      _handlePlayUrlFailure(userInitiated);
       return;
     }
     // 服务端可能降级清晰度（B 站未登录/登录过期时会压到 720P），
@@ -427,11 +436,13 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     if (actualQuality != null) {
       actualIndex =
           qualites.indexWhere((item) => item.data == actualQuality);
-      if (actualIndex >= 0 && actualIndex != requestedIndex) {
-        currentQuality = actualIndex;
-        currentQualityInfo.value = qualites[actualIndex].quality;
-      }
     }
+    final appliedIndex = (actualIndex != null && actualIndex >= 0)
+        ? actualIndex
+        : requestedIndex;
+    currentQuality = appliedIndex;
+    currentQualityInfo.value = qualites[appliedIndex].quality;
+    _playingQualityIndex = appliedIndex;
     playUrls.value = playUrl.urls;
     playHeaders = playUrl.headers;
     currentLineIndex = 0;
@@ -439,15 +450,31 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     //重置错误次数
     mediaErrorRetryCount = 0;
     await initPlaylist();
-    if (actualIndex != null &&
-        actualIndex >= 0 &&
-        actualIndex != requestedIndex) {
+    if (appliedIndex != requestedIndex) {
       await _notifyQualityFallback(
         requestedIndex: requestedIndex,
-        actualIndex: actualIndex,
+        actualIndex: appliedIndex,
         userInitiated: userInitiated,
       );
     }
+  }
+
+  /// 取流失败时保持当前画面不动，只把界面回滚到正在播放的清晰度。
+  void _handlePlayUrlFailure(bool userInitiated) {
+    if (_playingQualityIndex >= 0 &&
+        _playingQualityIndex < qualites.length) {
+      currentQuality = _playingQualityIndex;
+      currentQualityInfo.value = qualites[_playingQualityIndex].quality;
+      if (userInitiated) {
+        SmartDialog.showToast(
+          "切换清晰度失败，继续播放“${qualites[_playingQualityIndex].quality}”",
+        );
+        return;
+      }
+    } else if (currentQuality >= 0 && currentQuality < qualites.length) {
+      currentQualityInfo.value = qualites[currentQuality].quality;
+    }
+    SmartDialog.showToast("无法读取播放地址");
   }
 
   /// 清晰度被服务端降级时给出提示；B 站登录过期会在这里确认登录态并提醒。

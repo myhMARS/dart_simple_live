@@ -1,7 +1,7 @@
 {
-  "version": "1.15.0",
-  "version_num": 11500,
-  "version_desc": "- 新增清晰度校验：服务端降级时自动回退到实际清晰度并提示\n- B 站登录过期时在清晰度切换时明确提醒并清除失效登录态\n- 保留清晰度记忆、斗鱼扫码登录等改动",
+  "version": "1.15.1",
+  "version_num": 11501,
+  "version_desc": "- 清晰度切换改为通用事务逻辑：取流失败时回滚到正在播放的清晰度并提示，不再出现标签变了画面没变\n- 清晰度降级检测与 B 站登录过期提醒继续生效\n- 保留清晰度记忆、斗鱼扫码登录等改动",
   "prerelease": false,
   "download_url": "https://github.com/myhMARS/dart_simple_live/releases/latest"
 }
