@@ -63,6 +63,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   /// 聊天信息
   RxList<LiveMessage> messages = RxList<LiveMessage>();
 
+  /// 固定热词条数据（重复弹幕聚合）
+  RxList<DanmakuEmission> hotDanmakuWords = RxList<DanmakuEmission>();
+
   /// 清晰度数据
   RxList<LivePlayQuality> qualites = RxList<LivePlayQuality>();
 
@@ -188,6 +191,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     superChats.clear();
     liveDanmaku.stop();
     _danmakuAggregator.clear();
+    hotDanmakuWords.clear();
 
     loadData();
   }
@@ -210,7 +214,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     liveDanmaku.onReady = onWSReady;
     _danmakuFlushTimer ??= Timer.periodic(
       const Duration(milliseconds: 500),
-      (_) => _flushDanmaku(),
+      (_) => _updateHotWords(),
     );
   }
 
@@ -272,15 +276,18 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     _pushDanmakuEmissions(_danmakuAggregator.add(msg, DateTime.now()));
   }
 
-  /// 定时补发聚合计数；后台/关闭合并时清空，避免回前台后补发过期弹幕。
-  void _flushDanmaku() {
+  /// 刷新固定热词条；后台/关闭合并时清空，避免回前台后显示过期热词。
+  void _updateHotWords() {
     if (!AppSettingsController.instance.danmuMergeEnable.value ||
         !liveStatus.value ||
         isBackground) {
       _danmakuAggregator.clear();
+      if (hotDanmakuWords.isNotEmpty) {
+        hotDanmakuWords.clear();
+      }
       return;
     }
-    _pushDanmakuEmissions(_danmakuAggregator.flush(DateTime.now()));
+    hotDanmakuWords.value = _danmakuAggregator.hotWords(DateTime.now());
   }
 
   void _pushDanmakuEmissions(List<DanmakuEmission> emissions) {
@@ -1272,6 +1279,7 @@ ${error?.stackTrace}''');
     _danmakuFlushTimer?.cancel();
     _danmakuFlushTimer = null;
     _danmakuAggregator.clear();
+    hotDanmakuWords.clear();
     _liveDurationTimer?.cancel(); // 页面关闭时取消定时器
     super.onClose();
   }

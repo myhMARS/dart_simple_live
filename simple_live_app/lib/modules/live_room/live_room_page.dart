@@ -282,6 +282,52 @@ class LiveRoomPage extends GetView<LiveRoomController> {
             ),
           ),
         ),
+        Positioned(
+          top: 64,
+          right: 12,
+          child: IgnorePointer(
+            child: Obx(
+              () {
+                final words = controller.hotDanmakuWords;
+                if (!AppSettingsController.instance.danmuMergeEnable.value ||
+                    !controller.showDanmakuState.value ||
+                    words.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+                return Container(
+                  constraints: const BoxConstraints(maxWidth: 200),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    borderRadius: AppStyle.radius8,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: words
+                        .map(
+                          (e) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 1),
+                            child: Text(
+                              '${e.text} ×${e.count}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                height: 1.3,
+                              ),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
       ],
     );
   }

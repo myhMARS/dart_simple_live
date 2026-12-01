@@ -86,7 +86,7 @@ class DanmuSettingsView extends GetView<AppSettingsController> {
               Obx(
                 () => SettingsSwitch(
                   title: "合并重复弹幕",
-                  subtitle: "相同内容 4 秒内合并为「×N」上屏",
+                  subtitle: "重复内容聚合到播放器热词条（4 秒）",
                   value: controller.danmuMergeEnable.value,
                   onChanged: (e) {
                     controller.setDanmuMergeEnable(e);
