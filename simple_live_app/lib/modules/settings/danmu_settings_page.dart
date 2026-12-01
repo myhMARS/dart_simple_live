@@ -84,6 +84,17 @@ class DanmuSettingsView extends GetView<AppSettingsController> {
               ),
               AppStyle.divider,
               Obx(
+                () => SettingsSwitch(
+                  title: "合并重复弹幕",
+                  subtitle: "相同内容 4 秒内合并为「×N」上屏",
+                  value: controller.danmuMergeEnable.value,
+                  onChanged: (e) {
+                    controller.setDanmuMergeEnable(e);
+                  },
+                ),
+              ),
+              AppStyle.divider,
+              Obx(
                 () => SettingsNumber(
                   title: "显示区域",
                   value: (controller.danmuArea.value * 100).toInt(),

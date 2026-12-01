@@ -36,6 +36,8 @@ class AppSettingsController extends GetxController {
         .getValue(LocalStorageService.kDanmuSpeed, 10.0);
     danmuEnable.value = LocalStorageService.instance
         .getValue(LocalStorageService.kDanmuEnable, true);
+    danmuMergeEnable.value = LocalStorageService.instance
+        .getValue(LocalStorageService.kDanmuMerge, true);
     danmuStrokeWidth.value = LocalStorageService.instance
         .getValue(LocalStorageService.kDanmuStrokeWidth, 2.0);
     danmuTopMargin.value = LocalStorageService.instance
@@ -295,6 +297,13 @@ class AppSettingsController extends GetxController {
   void setDanmuEnable(bool e) {
     danmuEnable.value = e;
     LocalStorageService.instance.setValue(LocalStorageService.kDanmuEnable, e);
+  }
+
+  var danmuMergeEnable = true.obs;
+  void setDanmuMergeEnable(bool e) {
+    danmuMergeEnable.value = e;
+    LocalStorageService.instance
+        .setValue(LocalStorageService.kDanmuMerge, e);
   }
 
   var danmuStrokeWidth = 2.0.obs;

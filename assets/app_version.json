@@ -1,7 +1,7 @@
 {
-  "version": "1.16.0",
-  "version_num": 11600,
-  "version_desc": "- 检查更新改为应用内下载 APK 并拉起系统安装器，不再跳转网页\n- 下载过程有进度显示和取消，首次安装需允许“安装未知应用”\n- 清晰度校验/切换回滚与 B 站登录过期提醒继续生效",
+  "version": "1.17.0",
+  "version_num": 11700,
+  "version_desc": "- 新增重复弹幕合并：相同内容 4 秒内合并为「×N」上屏，重复刷屏不再逐条飞过\n- 合并采用节流补发：3/6/12… 条或超时补发一条，避免漏掉热度\n- 弹幕设置里可关闭「合并重复弹幕」\n- 保留应用内更新、清晰度校验与 B 站登录过期提醒",
   "prerelease": false,
   "download_url": "https://github.com/myhMARS/dart_simple_live/releases/latest",
   "apk_url": "https://github.com/myhMARS/dart_simple_live/releases/latest/download/app-release.apk"

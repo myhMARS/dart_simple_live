@@ -111,6 +111,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   var liveDuration = "00:00:00".obs;
   Timer? _liveDurationTimer;
 
+  /// 重复弹幕合并器与补发定时器
+  final DanmakuAggregator _danmakuAggregator = DanmakuAggregator();
+  Timer? _danmakuFlushTimer;
+
   @override
   void onInit() {
     WidgetsBinding.instance.addObserver(this);
@@ -183,6 +187,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     //messages.clear();
     superChats.clear();
     liveDanmaku.stop();
+    _danmakuAggregator.clear();
 
     loadData();
   }
@@ -203,6 +208,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     liveDanmaku.onMessage = onWSMessage;
     liveDanmaku.onClose = onWSClose;
     liveDanmaku.onReady = onWSReady;
+    _danmakuFlushTimer ??= Timer.periodic(
+      const Duration(milliseconds: 500),
+      (_) => _flushDanmaku(),
+    );
   }
 
   /// 接收到WebSocket信息
@@ -241,22 +250,53 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
         return;
       }
 
-      addDanmaku([
-        DanmakuContentItem(
-          msg.message,
-          color: Color.fromARGB(
-            255,
-            msg.color.r,
-            msg.color.g,
-            msg.color.b,
-          ),
-        ),
-      ]);
+      _addDanmakuMessage(msg);
     } else if (msg.type == LiveMessageType.online) {
       online.value = msg.data;
     } else if (msg.type == LiveMessageType.superChat) {
       superChats.add(msg.data);
     }
+  }
+
+  /// 单条弹幕上屏；开启合并时先交给聚合器。
+  void _addDanmakuMessage(LiveMessage msg) {
+    if (!AppSettingsController.instance.danmuMergeEnable.value) {
+      addDanmaku([
+        DanmakuContentItem(
+          msg.message,
+          color: Color.fromARGB(255, msg.color.r, msg.color.g, msg.color.b),
+        ),
+      ]);
+      return;
+    }
+    _pushDanmakuEmissions(_danmakuAggregator.add(msg, DateTime.now()));
+  }
+
+  /// 定时补发聚合计数；后台/关闭合并时清空，避免回前台后补发过期弹幕。
+  void _flushDanmaku() {
+    if (!AppSettingsController.instance.danmuMergeEnable.value ||
+        !liveStatus.value ||
+        isBackground) {
+      _danmakuAggregator.clear();
+      return;
+    }
+    _pushDanmakuEmissions(_danmakuAggregator.flush(DateTime.now()));
+  }
+
+  void _pushDanmakuEmissions(List<DanmakuEmission> emissions) {
+    if (emissions.isEmpty) {
+      return;
+    }
+    addDanmaku(
+      emissions
+          .map(
+            (e) => DanmakuContentItem(
+              e.text,
+              color: Color.fromARGB(255, e.color.r, e.color.g, e.color.b),
+            ),
+          )
+          .toList(),
+    );
   }
 
   /// 添加一条系统消息
@@ -1229,6 +1269,9 @@ ${error?.stackTrace}''');
 
     liveDanmaku.stop();
     danmakuController = null;
+    _danmakuFlushTimer?.cancel();
+    _danmakuFlushTimer = null;
+    _danmakuAggregator.clear();
     _liveDurationTimer?.cancel(); // 页面关闭时取消定时器
     super.onClose();
   }
