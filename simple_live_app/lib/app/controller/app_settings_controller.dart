@@ -38,6 +38,20 @@ class AppSettingsController extends GetxController {
         .getValue(LocalStorageService.kDanmuEnable, true);
     danmuMergeEnable.value = LocalStorageService.instance
         .getValue(LocalStorageService.kDanmuMerge, true);
+    danmuMergePosition.value = LocalStorageService.instance
+        .getValue(LocalStorageService.kDanmuMergePosition, 1);
+    danmuMergeWindow.value = LocalStorageService.instance
+        .getValue(LocalStorageService.kDanmuMergeWindow, 4);
+    danmuMergeMinCount.value = LocalStorageService.instance
+        .getValue(LocalStorageService.kDanmuMergeMinCount, 3);
+    danmuMergeMaxWords.value = LocalStorageService.instance
+        .getValue(LocalStorageService.kDanmuMergeMaxWords, 3);
+    danmuMergeFontSize.value = LocalStorageService.instance
+        .getValue(LocalStorageService.kDanmuMergeFontSize, 12);
+    danmuMergeMaxWidth.value = LocalStorageService.instance
+        .getValue(LocalStorageService.kDanmuMergeMaxWidth, 200);
+    danmuMergeOpacity.value = LocalStorageService.instance
+        .getValue(LocalStorageService.kDanmuMergeOpacity, 45);
     danmuStrokeWidth.value = LocalStorageService.instance
         .getValue(LocalStorageService.kDanmuStrokeWidth, 2.0);
     danmuTopMargin.value = LocalStorageService.instance
@@ -304,6 +318,62 @@ class AppSettingsController extends GetxController {
     danmuMergeEnable.value = e;
     LocalStorageService.instance
         .setValue(LocalStorageService.kDanmuMerge, e);
+  }
+
+  /// 热词条位置：0 左上，1 右上，2 左下，3 右下
+  var danmuMergePosition = 1.obs;
+  void setDanmuMergePosition(int e) {
+    danmuMergePosition.value = e;
+    LocalStorageService.instance
+        .setValue(LocalStorageService.kDanmuMergePosition, e);
+  }
+
+  /// 热词聚合时间窗（秒）
+  var danmuMergeWindow = 4.obs;
+  void setDanmuMergeWindow(int e) {
+    danmuMergeWindow.value = e;
+    LocalStorageService.instance
+        .setValue(LocalStorageService.kDanmuMergeWindow, e);
+  }
+
+  /// 进入热词条的最低重复条数
+  var danmuMergeMinCount = 3.obs;
+  void setDanmuMergeMinCount(int e) {
+    danmuMergeMinCount.value = e;
+    LocalStorageService.instance
+        .setValue(LocalStorageService.kDanmuMergeMinCount, e);
+  }
+
+  /// 热词条最多展示条数
+  var danmuMergeMaxWords = 3.obs;
+  void setDanmuMergeMaxWords(int e) {
+    danmuMergeMaxWords.value = e;
+    LocalStorageService.instance
+        .setValue(LocalStorageService.kDanmuMergeMaxWords, e);
+  }
+
+  /// 热词条字体大小
+  var danmuMergeFontSize = 12.obs;
+  void setDanmuMergeFontSize(int e) {
+    danmuMergeFontSize.value = e;
+    LocalStorageService.instance
+        .setValue(LocalStorageService.kDanmuMergeFontSize, e);
+  }
+
+  /// 热词条最大宽度
+  var danmuMergeMaxWidth = 200.obs;
+  void setDanmuMergeMaxWidth(int e) {
+    danmuMergeMaxWidth.value = e;
+    LocalStorageService.instance
+        .setValue(LocalStorageService.kDanmuMergeMaxWidth, e);
+  }
+
+  /// 热词条背景不透明度（百分比）
+  var danmuMergeOpacity = 45.obs;
+  void setDanmuMergeOpacity(int e) {
+    danmuMergeOpacity.value = e;
+    LocalStorageService.instance
+        .setValue(LocalStorageService.kDanmuMergeOpacity, e);
   }
 
   var danmuStrokeWidth = 2.0.obs;

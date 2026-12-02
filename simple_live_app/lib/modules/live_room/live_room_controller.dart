@@ -118,6 +118,15 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   final DanmakuAggregator _danmakuAggregator = DanmakuAggregator();
   Timer? _danmakuFlushTimer;
 
+  /// 将设置里的聚合参数同步到合并器，设置页改动后无需重进直播间。
+  void _syncDanmakuAggregatorConfig() {
+    final settings = AppSettingsController.instance;
+    _danmakuAggregator.window =
+        Duration(seconds: settings.danmuMergeWindow.value);
+    _danmakuAggregator.minMergeCount = settings.danmuMergeMinCount.value;
+    _danmakuAggregator.maxHotWords = settings.danmuMergeMaxWords.value;
+  }
+
   @override
   void onInit() {
     WidgetsBinding.instance.addObserver(this);
@@ -273,6 +282,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       ]);
       return;
     }
+    _syncDanmakuAggregatorConfig();
     _pushDanmakuEmissions(_danmakuAggregator.add(msg, DateTime.now()));
   }
 
@@ -287,6 +297,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       }
       return;
     }
+    _syncDanmakuAggregatorConfig();
     hotDanmakuWords.value = _danmakuAggregator.hotWords(DateTime.now());
   }
 

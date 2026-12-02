@@ -282,29 +282,41 @@ class LiveRoomPage extends GetView<LiveRoomController> {
             ),
           ),
         ),
-        Positioned(
-          top: 64,
-          right: 12,
-          child: IgnorePointer(
-            child: Obx(
-              () {
-                final words = controller.hotDanmakuWords;
-                if (!AppSettingsController.instance.danmuMergeEnable.value ||
-                    !controller.showDanmakuState.value ||
-                    words.isEmpty) {
-                  return const SizedBox.shrink();
-                }
-                return Container(
-                  constraints: const BoxConstraints(maxWidth: 200),
+        Obx(
+          () {
+            final words = controller.hotDanmakuWords;
+            final settings = AppSettingsController.instance;
+            if (!settings.danmuMergeEnable.value ||
+                !controller.showDanmakuState.value ||
+                words.isEmpty) {
+              return const SizedBox.shrink();
+            }
+            // 0 左上，1 右上，2 左下，3 右下
+            final position = settings.danmuMergePosition.value;
+            final alignLeft = position == 0 || position == 2;
+            return Positioned(
+              top: position <= 1 ? 64 : null,
+              bottom: position >= 2 ? 12 : null,
+              left: alignLeft ? 12 : null,
+              right: alignLeft ? null : 12,
+              child: IgnorePointer(
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxWidth: settings.danmuMergeMaxWidth.value.toDouble(),
+                  ),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.45),
+                    color: Colors.black.withValues(
+                      alpha: settings.danmuMergeOpacity.value / 100,
+                    ),
                     borderRadius: AppStyle.radius8,
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                    crossAxisAlignment: alignLeft
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.end,
                     children: words
                         .map(
                           (e) => Padding(
@@ -313,9 +325,11 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                               '${e.text} ×${e.count}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: Colors.white,
-                                fontSize: 12,
+                                fontSize: settings
+                                    .danmuMergeFontSize.value
+                                    .toDouble(),
                                 height: 1.3,
                               ),
                             ),
@@ -323,10 +337,10 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                         )
                         .toList(),
                   ),
-                );
-              },
-            ),
-          ),
+                ),
+              ),
+            );
+          },
         ),
       ],
     );

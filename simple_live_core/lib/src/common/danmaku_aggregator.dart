@@ -31,20 +31,20 @@ class DanmakuAggregator {
     this.maxHotWords = 3,
   });
 
-  /// 同一文本的聚合时间窗。
-  final Duration window;
+  /// 同一文本的聚合时间窗。可在运行时调整，新值从下一次调用起生效。
+  Duration window;
 
-  /// 达到多少条后进入热词条。
-  final int minMergeCount;
+  /// 达到多少条后进入热词条。可在运行时调整。
+  int minMergeCount;
 
   /// 同时跟踪的最大分组数，超出时丢弃最久未活跃的组。
-  final int maxGroups;
+  int maxGroups;
 
   /// 超过该长度的文本不参与聚合。
-  final int maxTextLength;
+  int maxTextLength;
 
-  /// 热词条最多展示的条数。
-  final int maxHotWords;
+  /// 热词条最多展示的条数。可在运行时调整。
+  int maxHotWords;
 
   final Map<String, _DanmakuGroup> _groups = {};
 

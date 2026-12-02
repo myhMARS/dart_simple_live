@@ -6,6 +6,7 @@ import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/routes/route_path.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
+import 'package:simple_live_app/widgets/settings/settings_menu.dart';
 import 'package:simple_live_app/widgets/settings/settings_number.dart';
 import 'package:simple_live_app/widgets/settings/settings_switch.dart';
 
@@ -86,12 +87,92 @@ class DanmuSettingsView extends GetView<AppSettingsController> {
               Obx(
                 () => SettingsSwitch(
                   title: "合并重复弹幕",
-                  subtitle: "重复内容聚合到播放器热词条（4 秒）",
+                  subtitle:
+                      "重复内容聚合到播放器热词条（${controller.danmuMergeWindow.value} 秒）",
                   value: controller.danmuMergeEnable.value,
                   onChanged: (e) {
                     controller.setDanmuMergeEnable(e);
                   },
                 ),
+              ),
+              Obx(
+                () {
+                  if (!controller.danmuMergeEnable.value) {
+                    return const SizedBox.shrink();
+                  }
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AppStyle.divider,
+                      SettingsMenu<int>(
+                        title: "热词条位置",
+                        value: controller.danmuMergePosition.value,
+                        valueMap: const {
+                          0: "左上",
+                          1: "右上",
+                          2: "左下",
+                          3: "右下",
+                        },
+                        onChanged: controller.setDanmuMergePosition,
+                      ),
+                      AppStyle.divider,
+                      SettingsNumber(
+                        title: "聚合时间窗",
+                        subtitle: "同一内容在该时间窗内重复才计入热词",
+                        value: controller.danmuMergeWindow.value,
+                        min: 1,
+                        max: 10,
+                        unit: " 秒",
+                        onChanged: controller.setDanmuMergeWindow,
+                      ),
+                      AppStyle.divider,
+                      SettingsNumber(
+                        title: "最少重复条数",
+                        subtitle: "达到该条数才进入热词条",
+                        value: controller.danmuMergeMinCount.value,
+                        min: 2,
+                        max: 10,
+                        onChanged: controller.setDanmuMergeMinCount,
+                      ),
+                      AppStyle.divider,
+                      SettingsNumber(
+                        title: "最大热词数",
+                        subtitle: "热词条最多展示的条数",
+                        value: controller.danmuMergeMaxWords.value,
+                        min: 1,
+                        max: 10,
+                        onChanged: controller.setDanmuMergeMaxWords,
+                      ),
+                      AppStyle.divider,
+                      SettingsNumber(
+                        title: "热词字号",
+                        value: controller.danmuMergeFontSize.value,
+                        min: 8,
+                        max: 24,
+                        onChanged: controller.setDanmuMergeFontSize,
+                      ),
+                      AppStyle.divider,
+                      SettingsNumber(
+                        title: "热词条最大宽度",
+                        value: controller.danmuMergeMaxWidth.value,
+                        min: 100,
+                        max: 320,
+                        step: 20,
+                        onChanged: controller.setDanmuMergeMaxWidth,
+                      ),
+                      AppStyle.divider,
+                      SettingsNumber(
+                        title: "背景不透明度",
+                        value: controller.danmuMergeOpacity.value,
+                        min: 20,
+                        max: 100,
+                        step: 5,
+                        unit: "%",
+                        onChanged: controller.setDanmuMergeOpacity,
+                      ),
+                    ],
+                  );
+                },
               ),
               AppStyle.divider,
               Obx(

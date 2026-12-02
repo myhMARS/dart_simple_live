@@ -62,6 +62,31 @@ class LocalStorageService extends GetxService {
   /// 弹幕合并重复
   static const String kDanmuMerge = "DanmuMerge";
 
+  /// 热词条位置
+  /// * [0] 左上
+  /// * [1] 右上
+  /// * [2] 左下
+  /// * [3] 右下
+  static const String kDanmuMergePosition = "DanmuMergePosition";
+
+  /// 热词聚合时间窗（秒）
+  static const String kDanmuMergeWindow = "DanmuMergeWindow";
+
+  /// 热词进入热词条的最低条数
+  static const String kDanmuMergeMinCount = "DanmuMergeMinCount";
+
+  /// 热词条最多展示条数
+  static const String kDanmuMergeMaxWords = "DanmuMergeMaxWords";
+
+  /// 热词条字体大小
+  static const String kDanmuMergeFontSize = "DanmuMergeFontSize";
+
+  /// 热词条最大宽度
+  static const String kDanmuMergeMaxWidth = "DanmuMergeMaxWidth";
+
+  /// 热词条背景不透明度（百分比）
+  static const String kDanmuMergeOpacity = "DanmuMergeOpacity";
+
   /// 弹幕字重
   static const String kDanmuFontWeight = "DanmuFontWeight";
 

@@ -1,7 +1,7 @@
 {
-  "version": "1.17.1",
-  "version_num": 11701,
-  "version_desc": "- 重复弹幕改为固定热词条：播放器角落实时显示「内容 ×N」，重复弹幕不再补发上屏\n- 热词条按出现次数排序，最多 3 条，4 秒无新增自动消失\n- 弹幕设置里可关闭「合并重复弹幕」\n- 保留应用内更新、清晰度校验与 B 站登录过期提醒",
+  "version": "1.17.2",
+  "version_num": 11702,
+  "version_desc": "- 热词条支持自定义：位置（左上/右上/左下/右下）、聚合时间窗、最少重复条数、最大热词数、字号、最大宽度、背景不透明度\n- 聚合参数在直播间内改动即时生效，无需重进房间\n- 保留重复弹幕聚合、应用内更新、清晰度校验与 B 站登录过期提醒",
   "prerelease": false,
   "download_url": "https://github.com/myhMARS/dart_simple_live/releases/latest",
   "apk_url": "https://github.com/myhMARS/dart_simple_live/releases/latest/download/app-release.apk"
