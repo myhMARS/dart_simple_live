@@ -724,7 +724,7 @@ void showLinesInfo(LiveRoomController controller) {
             Utils.hideRightDialog();
             //controller.currentLineIndex = i;
             //controller.setPlayer();
-            controller.changePlayLine(i);
+            controller.changePlayLine(i, userInitiated: true);
           },
         );
       },
@@ -784,6 +784,7 @@ void showDanmakuSettings(LiveRoomController controller) {
       children: [
         DanmuSettingsView(
           danmakuController: controller.danmakuController,
+          siteId: controller.site.id,
         ),
       ],
     ),

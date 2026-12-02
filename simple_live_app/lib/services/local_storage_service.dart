@@ -87,6 +87,23 @@ class LocalStorageService extends GetxService {
   /// 热词条背景不透明度（百分比）
   static const String kDanmuMergeOpacity = "DanmuMergeOpacity";
 
+  /// 重复弹幕过滤开关
+  static const String kDanmuDedupeEnable = "DanmuDedupeEnable";
+
+  /// 重复弹幕过滤模式
+  /// * [0] 普通（同用户去重）
+  /// * [1] 刷屏严父（只按内容去重）
+  static const String kDanmuDedupeMode = "DanmuDedupeMode";
+
+  /// 重复弹幕过滤窗口（条）
+  static const String kDanmuDedupeWindow = "DanmuDedupeWindow";
+
+  /// 重复弹幕过滤步长（条）
+  static const String kDanmuDedupeStep = "DanmuDedupeStep";
+
+  /// 弹幕延迟（JSON：global + 各平台补偿，毫秒）
+  static const String kDanmuDelay = "DanmuDelay";
+
   /// 弹幕字重
   static const String kDanmuFontWeight = "DanmuFontWeight";
 
@@ -142,6 +159,9 @@ class LocalStorageService extends GetxService {
 
   /// 小窗隐藏弹幕
   static const String kPIPHideDanmu = "PIPHideDanmu";
+
+  /// 小窗（PIP）弹幕缩放
+  static const String kPipDanmuScale = "PipDanmuScale";
 
   /// 哔哩哔哩cookie
   static const String kBilibiliCookie = "BilibiliCookie";

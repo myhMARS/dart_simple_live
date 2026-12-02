@@ -145,6 +145,29 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
                     ),
                   ),
                 ),
+                Obx(() {
+                  if (!Platform.isAndroid || controller.pipHideDanmu.value) {
+                    return const SizedBox.shrink();
+                  }
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AppStyle.divider,
+                      SettingsNumber(
+                        title: "小窗弹幕缩放",
+                        subtitle: "进入小窗后弹幕字号的缩放比例",
+                        value: (controller.pipDanmuScale.value * 20).round(),
+                        min: 10,
+                        max: 20,
+                        displayValue:
+                            "${controller.pipDanmuScale.value.toStringAsFixed(2)}x",
+                        onChanged: (e) {
+                          controller.setPipDanmuScale(e / 20);
+                        },
+                      ),
+                    ],
+                  );
+                }),
                 AppStyle.divider,
                 Obx(
                   () => SettingsSwitch(

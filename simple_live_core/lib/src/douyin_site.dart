@@ -819,20 +819,36 @@ class DouyinSite implements LiveSite {
     );
     //var requlestUrl = await getAbogusUrl(uri.toString());
     var requlestUrl = uri.toString();
-    var headResp = await HttpClient.instance.head(
-      'https://live.douyin.com',
-      header: headers,
-    );
-    var dyCookie = "";
-    headResp.headers["set-cookie"]?.forEach((element) {
-      var cookie = element.split(";")[0];
-      if (cookie.contains("ttwid")) {
-        dyCookie += "$cookie;";
+    // 搜索接口需要登录态：优先带上用户配置的完整 Cookie，再补充抖音
+    // 首次访问下发的 ttwid/__ac_nonce。
+    final requestHeaders = await getRequestHeaders();
+    var dyCookie = (requestHeaders["cookie"] ?? "").toString().trim();
+    if (dyCookie.isNotEmpty && !dyCookie.endsWith(";")) {
+      dyCookie = "$dyCookie;";
+    }
+    dynamic headResp;
+    try {
+      headResp = await HttpClient.instance.head(
+        'https://live.douyin.com',
+        header: requestHeaders,
+      );
+    } catch (e) {
+      if (dyCookie.isEmpty) {
+        rethrow;
       }
-      if (cookie.contains("__ac_nonce")) {
-        dyCookie += "$cookie;";
-      }
-    });
+      _logDebug("搜索预取 Cookie 的 HEAD 请求失败，使用已保存 Cookie 继续：$e");
+    }
+    if (headResp != null) {
+      headResp.headers["set-cookie"]?.forEach((element) {
+        var cookie = element.split(";")[0];
+        if (cookie.contains("ttwid")) {
+          dyCookie += "$cookie;";
+        }
+        if (cookie.contains("__ac_nonce")) {
+          dyCookie += "$cookie;";
+        }
+      });
+    }
 
     var result = await HttpClient.instance.getJson(
       requlestUrl,
@@ -857,6 +873,9 @@ class DouyinSite implements LiveSite {
     );
     if (result == "" || result == 'blocked') {
       throw Exception("抖音直播搜索被限制，请稍后再试");
+    }
+    if (result is Map && result["status_code"] == 2483) {
+      throw Exception("抖音搜索需要登录，请在账号管理中配置完整抖音 Cookie");
     }
     var items = <LiveRoomItem>[];
     for (var item in result["data"] ?? []) {

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/routes/route_path.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
@@ -32,9 +34,13 @@ class DanmuSettingsPage extends StatelessWidget {
 class DanmuSettingsView extends GetView<AppSettingsController> {
   final Function()? onTapDanmuShield;
   final DanmakuController? danmakuController;
+
+  /// 当前平台 ID；在直播间设置里传入时显示「平台补偿」
+  final String? siteId;
   const DanmuSettingsView({
     this.onTapDanmuShield,
     this.danmakuController,
+    this.siteId,
     super.key,
   });
 
@@ -314,6 +320,114 @@ class DanmuSettingsView extends GetView<AppSettingsController> {
                   },
                 ),
               ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: AppStyle.edgeInsetsA12.copyWith(top: 24),
+          child: Text(
+            "过滤与延迟",
+            style: Get.textTheme.titleSmall,
+          ),
+        ),
+        SettingsCard(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Obx(
+                () => SettingsSwitch(
+                  title: "重复弹幕过滤",
+                  subtitle: controller.danmuDedupeStrictMode
+                      ? "刷屏严父：不同用户重复发同一句也只显示一次"
+                      : "普通：同一用户在最近若干条内重复发同一句只显示一次",
+                  value: controller.danmuDedupeEnable.value,
+                  onChanged: controller.setDanmuDedupeEnable,
+                ),
+              ),
+              AppStyle.divider,
+              Obx(
+                () => SettingsMenu<int>(
+                  title: "过滤模式",
+                  subtitle: "刷屏严父会忽略用户，只按弹幕内容去重",
+                  value: controller.danmuDedupeMode.value,
+                  valueMap: const {
+                    AppSettingsController.kDanmuDedupeModeUser: "普通",
+                    AppSettingsController.kDanmuDedupeModeStrict: "刷屏严父",
+                  },
+                  onChanged: controller.setDanmuDedupeMode,
+                ),
+              ),
+              AppStyle.divider,
+              Obx(() {
+                final strictMode = controller.danmuDedupeStrictMode;
+                return SettingsNumber(
+                  title: "过滤窗口",
+                  subtitle: strictMode
+                      ? "严父默认 10 条；超过 20 条可能会让弹幕明显变少"
+                      : "默认 10 条；窗口越大越容易过滤刷屏",
+                  value: controller.danmuDedupeWindow.value,
+                  min: controller.danmuDedupeWindowMin,
+                  max: AppSettingsController.kDanmuDedupeMaxWindow,
+                  onChanged: (e) {
+                    controller.setDanmuDedupeWindow(e);
+                    if (controller.danmuDedupeStrictMode &&
+                        controller.danmuDedupeWindow.value >
+                            AppSettingsController.kDanmuDedupeStrictWarnWindow) {
+                      SmartDialog.showToast("过滤窗口超过 20 条后，弹幕可能会明显变少");
+                    }
+                  },
+                );
+              }),
+              Obx(() {
+                if (controller.danmuDedupeStrictMode) {
+                  return const SizedBox.shrink();
+                }
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppStyle.divider,
+                    SettingsNumber(
+                      title: "过滤步长",
+                      subtitle: "默认 2；数值越大检查窗口移动越少",
+                      value: controller.danmuDedupeStep.value,
+                      min: 1,
+                      max: 20,
+                      onChanged: controller.setDanmuDedupeStep,
+                    ),
+                  ],
+                );
+              }),
+              AppStyle.divider,
+              Obx(
+                () => SettingsNumber(
+                  title: siteId == null ? "全局弹幕延迟" : "全局延迟兜底",
+                  subtitle: "单位毫秒，适合不同平台节奏不同或网络抖动时微调",
+                  value: controller.danmuDelayMs.value,
+                  min: 0,
+                  max: 5000,
+                  step: 100,
+                  unit: "ms",
+                  onChanged: (e) => controller.setDanmuDelayMs(e),
+                ),
+              ),
+              if (siteId != null) ...[
+                AppStyle.divider,
+                Obx(
+                  () => SettingsNumber(
+                    title: "${Sites.allSites[siteId]?.name ?? siteId} 平台补偿",
+                    subtitle: "只对当前平台生效，会覆盖全局延迟",
+                    value: controller.getDanmuDelayMs(siteId),
+                    min: 0,
+                    max: 5000,
+                    step: 100,
+                    unit: "ms",
+                    onChanged: (e) => controller.setDanmuDelayMs(
+                      e,
+                      siteId: siteId,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

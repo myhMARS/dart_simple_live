@@ -7,6 +7,7 @@ export 'src/bilibili_site.dart';
 export 'src/douyu_site.dart';
 export 'src/douyin_site.dart';
 export 'src/common/core_log.dart';
+export 'src/common/douyin_cookie_helper.dart';
 export 'src/common/http_log_sanitizer.dart';
 export 'src/common/douyu_passport.dart';
 export 'src/common/quality_memory.dart';

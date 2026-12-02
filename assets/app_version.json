@@ -1,7 +1,7 @@
 {
-  "version": "1.17.2",
-  "version_num": 11702,
-  "version_desc": "- 热词条支持自定义：位置（左上/右上/左下/右下）、聚合时间窗、最少重复条数、最大热词数、字号、最大宽度、背景不透明度\n- 聚合参数在直播间内改动即时生效，无需重进房间\n- 保留重复弹幕聚合、应用内更新、清晰度校验与 B 站登录过期提醒",
+  "version": "1.17.3",
+  "version_num": 11703,
+  "version_desc": "- 弹幕增强：重复弹幕过滤（普通/刷屏严父）、全局与分平台弹幕延迟、小窗弹幕缩放\n- 抖音账号支持完整 Cookie 登录、有效期解析、导入导出；搜索现在会使用登录态\n- 新增播放看门狗与断流自动重试：停滞/持续缓冲自动恢复，线路失败自动重签名，不自动换台\n- 斗鱼搜索复用登录 Cookie 与设备身份\n- 保留热词条、斗鱼自动续期、应用内更新等功能",
   "prerelease": false,
   "download_url": "https://github.com/myhMARS/dart_simple_live/releases/latest",
   "apk_url": "https://github.com/myhMARS/dart_simple_live/releases/latest/download/app-release.apk"

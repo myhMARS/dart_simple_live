@@ -210,6 +210,18 @@ mixin PlayerDanmakuMixin on PlayerStateMixin {
     danmakuController!.updateOption(option);
   }
 
+  /// 根据当前设置构建弹幕参数，[fontScale] 用于小窗缩放。
+  DanmakuOption buildDanmakuOption({double fontScale = 1.0}) {
+    final settings = AppSettingsController.instance;
+    return DanmakuOption(
+      fontSize: settings.danmuSize.value * fontScale,
+      area: settings.danmuArea.value,
+      duration: settings.danmuSpeed.value.toInt(),
+      opacity: settings.danmuOpacity.value,
+      fontWeight: settings.danmuFontWeight.value,
+    );
+  }
+
   void disposeDanmakuController() {
     danmakuController?.clear();
   }
@@ -461,9 +473,17 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       ),
     );
 
+    final settings = AppSettingsController.instance;
+    if (!settings.pipHideDanmu.value) {
+      updateDanmuOption(
+        buildDanmakuOption(fontScale: settings.pipDanmuScale.value),
+      );
+    }
+
     _pipSubscription ??= pip.pipStatusStream.listen((event) {
       if (event == PiPStatus.disabled) {
         danmakuController?.clear();
+        updateDanmuOption(buildDanmakuOption());
         showDanmakuState.value = danmakuStateBeforePIP;
       }
       Log.w(event.toString());

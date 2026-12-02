@@ -403,15 +403,14 @@ class DouyuSite implements LiveSite {
     String keyword, {
     int page = 1,
   }) async {
-    var did = generateRandomString(32);
     var result = await HttpClient.instance.getJson(
       "https://www.douyu.com/japi/search/api/searchShow",
       queryParameters: {"kw": keyword, "page": page, "pageSize": 20},
       header: {
+        ..._requestHeaders,
         'User-Agent':
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36 Edg/114.0.1823.51',
         'referer': 'https://www.douyu.com/search/',
-        'Cookie': 'dy_did=$did;acf_did=$did',
       },
     );
     if (result['error'] != 0) {
@@ -470,7 +469,6 @@ class DouyuSite implements LiveSite {
     String keyword, {
     int page = 1,
   }) async {
-    var did = generateRandomString(32);
     var result = await HttpClient.instance.getJson(
       "https://www.douyu.com/japi/search/api/searchUser",
       queryParameters: {
@@ -480,10 +478,10 @@ class DouyuSite implements LiveSite {
         "filterType": 1,
       },
       header: {
+        ..._requestHeaders,
         'User-Agent':
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36 Edg/114.0.1823.51',
         'referer': 'https://www.douyu.com/search/',
-        'Cookie': 'dy_did=$did;acf_did=$did',
       },
     );
 

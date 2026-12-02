@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:simple_live_app/app/constant.dart';
@@ -12,6 +13,14 @@ import 'package:get/get.dart';
 class AppSettingsController extends GetxController {
   static AppSettingsController get instance =>
       Get.find<AppSettingsController>();
+
+  /// 重复弹幕过滤模式
+  static const int kDanmuDedupeModeUser = 0;
+  static const int kDanmuDedupeModeStrict = 1;
+  static const int kDanmuDedupeDefaultWindow = 10;
+  static const int kDanmuDedupeStrictMinWindow = 5;
+  static const int kDanmuDedupeMaxWindow = 100;
+  static const int kDanmuDedupeStrictWarnWindow = 20;
 
   /// 缩放模式
   var scaleMode = 0.obs;
@@ -52,6 +61,25 @@ class AppSettingsController extends GetxController {
         .getValue(LocalStorageService.kDanmuMergeMaxWidth, 200);
     danmuMergeOpacity.value = LocalStorageService.instance
         .getValue(LocalStorageService.kDanmuMergeOpacity, 45);
+    danmuDedupeEnable.value = LocalStorageService.instance
+        .getValue(LocalStorageService.kDanmuDedupeEnable, false);
+    danmuDedupeMode.value = _normalizeDanmuDedupeMode(
+      LocalStorageService.instance
+          .getValue(LocalStorageService.kDanmuDedupeMode, kDanmuDedupeModeUser),
+    );
+    danmuDedupeWindow.value = _normalizeDanmuDedupeWindow(
+      LocalStorageService.instance.getValue(
+        LocalStorageService.kDanmuDedupeWindow,
+        kDanmuDedupeDefaultWindow,
+      ),
+    );
+    danmuDedupeStep.value = LocalStorageService.instance
+        .getValue(LocalStorageService.kDanmuDedupeStep, 2)
+        .clamp(1, 20)
+        .toInt();
+    _loadDanmuDelaySettings();
+    pipDanmuScale.value = LocalStorageService.instance
+        .getValue(LocalStorageService.kPipDanmuScale, 0.75);
     danmuStrokeWidth.value = LocalStorageService.instance
         .getValue(LocalStorageService.kDanmuStrokeWidth, 2.0);
     danmuTopMargin.value = LocalStorageService.instance
@@ -376,6 +404,125 @@ class AppSettingsController extends GetxController {
         .setValue(LocalStorageService.kDanmuMergeOpacity, e);
   }
 
+  /// 重复弹幕过滤开关
+  var danmuDedupeEnable = false.obs;
+  void setDanmuDedupeEnable(bool e) {
+    danmuDedupeEnable.value = e;
+    LocalStorageService.instance
+        .setValue(LocalStorageService.kDanmuDedupeEnable, e);
+  }
+
+  /// 重复弹幕过滤模式：0 普通（同用户），1 刷屏严父（只看内容）
+  var danmuDedupeMode = kDanmuDedupeModeUser.obs;
+  bool get danmuDedupeStrictMode =>
+      danmuDedupeMode.value == kDanmuDedupeModeStrict;
+  int get danmuDedupeWindowMin =>
+      danmuDedupeStrictMode ? kDanmuDedupeStrictMinWindow : 1;
+  int get effectiveDanmuDedupeWindow =>
+      _normalizeDanmuDedupeWindow(danmuDedupeWindow.value);
+
+  void setDanmuDedupeMode(int e) {
+    final value = _normalizeDanmuDedupeMode(e);
+    danmuDedupeMode.value = value;
+    LocalStorageService.instance
+        .setValue(LocalStorageService.kDanmuDedupeMode, value);
+    if (value == kDanmuDedupeModeStrict) {
+      setDanmuDedupeEnable(true);
+      setDanmuDedupeWindow(kDanmuDedupeDefaultWindow);
+    }
+  }
+
+  int _normalizeDanmuDedupeMode(int value) {
+    return value == kDanmuDedupeModeStrict
+        ? kDanmuDedupeModeStrict
+        : kDanmuDedupeModeUser;
+  }
+
+  int _normalizeDanmuDedupeWindow(int value) {
+    return value.clamp(danmuDedupeWindowMin, kDanmuDedupeMaxWindow).toInt();
+  }
+
+  /// 过滤窗口（最近多少条消息内查重）
+  var danmuDedupeWindow = kDanmuDedupeDefaultWindow.obs;
+  void setDanmuDedupeWindow(int e) {
+    final value = _normalizeDanmuDedupeWindow(e);
+    danmuDedupeWindow.value = value;
+    LocalStorageService.instance
+        .setValue(LocalStorageService.kDanmuDedupeWindow, value);
+  }
+
+  /// 过滤步长（越大检查窗口移动越少）
+  var danmuDedupeStep = 2.obs;
+  void setDanmuDedupeStep(int e) {
+    final value = e.clamp(1, 20).toInt();
+    danmuDedupeStep.value = value;
+    LocalStorageService.instance
+        .setValue(LocalStorageService.kDanmuDedupeStep, value);
+  }
+
+  /// 全局弹幕延迟（毫秒）
+  var danmuDelayMs = 0.obs;
+
+  /// 各平台弹幕补偿（毫秒），优先于全局延迟
+  RxMap<String, int> danmuDelayBySite = <String, int>{}.obs;
+
+  void _loadDanmuDelaySettings() {
+    final rawValue = LocalStorageService.instance.getValue(
+      LocalStorageService.kDanmuDelay,
+      "",
+    );
+    final delayMap = <String, int>{};
+    if (rawValue.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawValue);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            final key = entry.key.toString().trim();
+            final value = int.tryParse(entry.value.toString()) ?? 0;
+            if (key.isEmpty) {
+              continue;
+            }
+            delayMap[key] = value.clamp(0, 5000).toInt();
+          }
+        }
+      } catch (e) {
+        Log.d("加载弹幕延迟设置失败: $e");
+      }
+    }
+    danmuDelayMs.value =
+        (delayMap.remove("global") ?? 0).clamp(0, 5000).toInt();
+    danmuDelayBySite.assignAll(delayMap);
+  }
+
+  Future<void> _saveDanmuDelaySettings() {
+    final payload = <String, int>{"global": danmuDelayMs.value};
+    for (final entry in danmuDelayBySite.entries) {
+      payload[entry.key] = entry.value.clamp(0, 5000).toInt();
+    }
+    return LocalStorageService.instance.setValue(
+      LocalStorageService.kDanmuDelay,
+      jsonEncode(payload),
+    );
+  }
+
+  int getDanmuDelayMs([String? siteId]) {
+    final value = siteId == null || siteId.trim().isEmpty
+        ? danmuDelayMs.value
+        : danmuDelayBySite[siteId.trim()] ?? danmuDelayMs.value;
+    return value.clamp(0, 5000).toInt();
+  }
+
+  Future<void> setDanmuDelayMs(int value, {String? siteId}) async {
+    final safeValue = value.clamp(0, 5000).toInt();
+    if (siteId == null || siteId.trim().isEmpty) {
+      danmuDelayMs.value = safeValue;
+    } else {
+      danmuDelayBySite[siteId.trim()] = safeValue;
+      danmuDelayBySite.refresh();
+    }
+    await _saveDanmuDelaySettings();
+  }
+
   var danmuStrokeWidth = 2.0.obs;
   void setDanmuStrokeWidth(double e) {
     danmuStrokeWidth.value = e;
@@ -552,6 +699,15 @@ class AppSettingsController extends GetxController {
   void setPIPHideDanmu(bool e) {
     pipHideDanmu.value = e;
     LocalStorageService.instance.setValue(LocalStorageService.kPIPHideDanmu, e);
+  }
+
+  /// 小窗（PIP）内弹幕缩放，0.5–1.0
+  var pipDanmuScale = 0.75.obs;
+  void setPipDanmuScale(double e) {
+    final value = e.clamp(0.5, 1.0).toDouble();
+    pipDanmuScale.value = value;
+    LocalStorageService.instance
+        .setValue(LocalStorageService.kPipDanmuScale, value);
   }
 
   var styleColor = 0xff3498db.obs;

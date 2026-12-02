@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -118,6 +119,14 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   final DanmakuAggregator _danmakuAggregator = DanmakuAggregator();
   Timer? _danmakuFlushTimer;
 
+  /// 重复弹幕过滤：最近消息指纹与计数
+  final Queue<String> _recentDanmuFingerprints = Queue<String>();
+  final Map<String, int> _recentDanmuCounts = <String, int>{};
+  int _recentDanmuEventsSincePrune = 0;
+
+  /// 延迟上屏中的弹幕定时器
+  final Set<Timer> _pendingDanmakuTimers = <Timer>{};
+
   /// 将设置里的聚合参数同步到合并器，设置页改动后无需重进直播间。
   void _syncDanmakuAggregatorConfig() {
     final settings = AppSettingsController.instance;
@@ -137,6 +146,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     showDanmakuState.value = AppSettingsController.instance.danmuEnable.value;
     followed.value = DBService.instance.getFollowExist("${site.id}_$roomId");
     loadData();
+    _startPlaybackWatchdog();
 
     scrollController.addListener(scrollListener);
 
@@ -201,6 +211,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     liveDanmaku.stop();
     _danmakuAggregator.clear();
     hotDanmakuWords.clear();
+    _clearDanmuDedupeState();
+    _cancelPendingDanmakuTimers();
+    _resetPlaybackRecoveryState();
 
     loadData();
   }
@@ -254,16 +267,24 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
         }
       }
 
+      final canEmit = liveStatus.value && !isBackground;
+      // 热词统计先于去重：重复弹幕被过滤时，热词条仍然计数
+      final emissions = canEmit ? _recordHotWord(msg) : null;
+
+      if (_isDuplicateDanmu(msg)) {
+        return;
+      }
+
       messages.add(msg);
 
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => chatScrollToBottom(),
       );
-      if (!liveStatus.value || isBackground) {
+      if (!canEmit) {
         return;
       }
 
-      _addDanmakuMessage(msg);
+      _scheduleDanmakuEmission(msg, emissions);
     } else if (msg.type == LiveMessageType.online) {
       online.value = msg.data;
     } else if (msg.type == LiveMessageType.superChat) {
@@ -271,19 +292,129 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     }
   }
 
-  /// 单条弹幕上屏；开启合并时先交给聚合器。
-  void _addDanmakuMessage(LiveMessage msg) {
+  /// 记录热词并返回本次需要上屏的合并弹幕；未开启合并时返回 null。
+  List<DanmakuEmission>? _recordHotWord(LiveMessage msg) {
     if (!AppSettingsController.instance.danmuMergeEnable.value) {
-      addDanmaku([
-        DanmakuContentItem(
-          msg.message,
-          color: Color.fromARGB(255, msg.color.r, msg.color.g, msg.color.b),
-        ),
-      ]);
-      return;
+      return null;
     }
     _syncDanmakuAggregatorConfig();
-    _pushDanmakuEmissions(_danmakuAggregator.add(msg, DateTime.now()));
+    return _danmakuAggregator.add(msg, DateTime.now());
+  }
+
+  /// 按设置的延迟上屏弹幕；开启合并时使用聚合器返回的合并结果。
+  void _scheduleDanmakuEmission(
+    LiveMessage msg,
+    List<DanmakuEmission>? emissions,
+  ) {
+    void emit() {
+      if (!liveStatus.value || isBackground) {
+        return;
+      }
+      if (emissions == null) {
+        addDanmaku([
+          DanmakuContentItem(
+            msg.message,
+            color: Color.fromARGB(255, msg.color.r, msg.color.g, msg.color.b),
+          ),
+        ]);
+      } else {
+        _pushDanmakuEmissions(emissions);
+      }
+    }
+
+    final delayMs = AppSettingsController.instance.getDanmuDelayMs(site.id);
+    if (delayMs <= 0) {
+      emit();
+      return;
+    }
+    late Timer timer;
+    timer = Timer(Duration(milliseconds: delayMs), () {
+      _pendingDanmakuTimers.remove(timer);
+      emit();
+    });
+    _pendingDanmakuTimers.add(timer);
+  }
+
+  void _cancelPendingDanmakuTimers() {
+    for (final timer in _pendingDanmakuTimers.toList()) {
+      timer.cancel();
+    }
+    _pendingDanmakuTimers.clear();
+  }
+
+  /// 重复弹幕过滤：普通模式按「用户+内容」，刷屏严父按「内容」。
+  bool _isDuplicateDanmu(LiveMessage msg) {
+    if (msg.userName == "LiveSysMessage") {
+      return false;
+    }
+    final settings = AppSettingsController.instance;
+    if (!settings.danmuDedupeEnable.value) {
+      return false;
+    }
+    final strictMode = settings.danmuDedupeStrictMode;
+    final fingerprint = _buildDanmuFingerprint(
+      msg,
+      includeUserName: !strictMode,
+    );
+    if (fingerprint == null) {
+      return false;
+    }
+    final windowSize = settings.effectiveDanmuDedupeWindow;
+    final duplicate = _recentDanmuCounts.containsKey(fingerprint);
+    _recentDanmuFingerprints.addLast(fingerprint);
+    _recentDanmuCounts[fingerprint] =
+        (_recentDanmuCounts[fingerprint] ?? 0) + 1;
+    if (strictMode) {
+      _recentDanmuEventsSincePrune = 0;
+      _pruneRecentDanmuFingerprints(windowSize);
+      return duplicate;
+    }
+
+    final step = settings.danmuDedupeStep.value.clamp(1, 20).toInt();
+    _recentDanmuEventsSincePrune += 1;
+    final shouldPrune = _recentDanmuEventsSincePrune >= step ||
+        _recentDanmuFingerprints.length > windowSize + step - 1;
+    if (shouldPrune) {
+      _recentDanmuEventsSincePrune = 0;
+      _pruneRecentDanmuFingerprints(windowSize);
+    }
+    return duplicate;
+  }
+
+  void _pruneRecentDanmuFingerprints(int windowSize) {
+    while (_recentDanmuFingerprints.length > windowSize) {
+      final removed = _recentDanmuFingerprints.removeFirst();
+      final count = (_recentDanmuCounts[removed] ?? 0) - 1;
+      if (count <= 0) {
+        _recentDanmuCounts.remove(removed);
+      } else {
+        _recentDanmuCounts[removed] = count;
+      }
+    }
+  }
+
+  String? _buildDanmuFingerprint(
+    LiveMessage msg, {
+    required bool includeUserName,
+  }) {
+    final text = msg.message.trim().replaceAll(RegExp(r"\s+"), " ");
+    if (text.isEmpty) {
+      return null;
+    }
+    if (!includeUserName) {
+      return "m:$text";
+    }
+    final userName = msg.userName.trim().replaceAll(RegExp(r"\s+"), " ");
+    if (userName.isEmpty) {
+      return null;
+    }
+    return "$userName\u0001m:$text";
+  }
+
+  void _clearDanmuDedupeState() {
+    _recentDanmuFingerprints.clear();
+    _recentDanmuCounts.clear();
+    _recentDanmuEventsSincePrune = 0;
   }
 
   /// 刷新固定热词条；后台/关闭合并时清空，避免回前台后显示过期热词。
@@ -471,6 +602,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   /// 切换清晰度。取流成功前不改动当前播放状态，失败时回滚，
   /// 所有平台共用这套逻辑；[userInitiated] 用于区分手动切换与自动选档。
   Future<void> getPlayUrl({bool userInitiated = false}) async {
+    if (userInitiated) {
+      _resetPlaybackRecoveryState();
+    }
     final requestedIndex = currentQuality;
     LivePlayUrl playUrl;
     try {
@@ -580,10 +714,13 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     }
   }
 
-  void changePlayLine(int index) {
+  void changePlayLine(int index, {bool userInitiated = false}) {
     currentLineIndex = index;
     //重置错误次数
     mediaErrorRetryCount = 0;
+    if (userInitiated) {
+      _resetPlaybackRecoveryState();
+    }
     setPlayer();
   }
 
@@ -603,6 +740,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     await initializePlayer();
 
     await player.open(Playlist(mediaList));
+    _armPlaybackWatchdog();
   }
 
   void setPlayer() async {
@@ -610,6 +748,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     errorMsg.value = "";
 
     await player.jump(currentLineIndex);
+    _armPlaybackWatchdog();
   }
 
   /// 直播流被 CDN 断开/签名过期时，重新获取直播间信息和播放地址。
@@ -653,65 +792,249 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
   @override
   void mediaEnd() async {
     super.mediaEnd();
-    if (_shouldRefreshPlayback()) {
-      mediaErrorRetryCount = 0;
-      await refreshPlayback();
-      return;
-    }
-    if (mediaErrorRetryCount < 2) {
-      Log.d("播放结束，尝试第${mediaErrorRetryCount + 1}次刷新");
-      if (mediaErrorRetryCount == 1) {
-        //延迟一秒再刷新
-        await Future.delayed(const Duration(seconds: 1));
-      }
-      mediaErrorRetryCount += 1;
-      //刷新一次
-      setPlayer();
-      return;
-    }
+    await _handlePlaybackInterrupted(isEnd: true);
+  }
 
-    Log.d("播放结束");
-    // 遍历线路，如果全部链接都断开就是直播结束了
-    if (playUrls.length - 1 == currentLineIndex) {
-      liveStatus.value = false;
-    } else {
-      changePlayLine(currentLineIndex + 1);
-
-      //setPlayer();
-    }
+  @override
+  void mediaError(String error) async {
+    super.mediaError(error);
+    await _handlePlaybackInterrupted(isEnd: false, error: error);
   }
 
   int mediaErrorRetryCount = 0;
   bool _refreshingPlayback = false;
   DateTime? _lastPlaybackRefresh;
-  @override
-  void mediaError(String error) async {
-    super.mediaEnd();
-    if (_shouldRefreshPlayback()) {
-      mediaErrorRetryCount = 0;
-      await refreshPlayback();
+  int _lastLineRefreshCount = 0;
+
+  /// 断流重试阶梯：刷新地址重新签名 → 重试当前线路 → 切下一条线路 →
+  /// 最后一条线路再重新签名两轮 → 判定结束/失败。
+  bool _handlingPlaybackInterruption = false;
+
+  Future<void> _handlePlaybackInterrupted({
+    required bool isEnd,
+    String? error,
+  }) async {
+    if (_handlingPlaybackInterruption ||
+        !liveStatus.value ||
+        _autoRecoveryPaused ||
+        _watchdogRecovering ||
+        _refreshingPlayback) {
       return;
     }
-    if (mediaErrorRetryCount < 2) {
-      Log.d("播放失败，尝试第${mediaErrorRetryCount + 1}次刷新");
-      if (mediaErrorRetryCount == 1) {
-        //延迟一秒再刷新
-        await Future.delayed(const Duration(seconds: 1));
+    _handlingPlaybackInterruption = true;
+    try {
+      _pruneAutoRecoveryTimes();
+      if (_autoRecoveryTimes.length >= _maxAutoRecoveriesPerWindow) {
+        _pauseAutoRecovery("播放不稳定，已暂停自动恢复，请手动刷新或切换线路");
+        return;
       }
-      mediaErrorRetryCount += 1;
-      //刷新一次
-      setPlayer();
+      _autoRecoveryTimes.add(DateTime.now());
+
+      if (_shouldRefreshPlayback()) {
+        mediaErrorRetryCount = 0;
+        _lastLineRefreshCount = 0;
+        await refreshPlayback();
+        return;
+      }
+
+      if (mediaErrorRetryCount < 2) {
+        final delay = mediaErrorRetryCount == 1
+            ? const Duration(seconds: 1)
+            : Duration.zero;
+        mediaErrorRetryCount += 1;
+        Log.d("播放中断，重试当前线路（$mediaErrorRetryCount/2）");
+        if (delay > Duration.zero) {
+          await Future.delayed(delay);
+        }
+        setPlayer();
+        return;
+      }
+
+      if (currentLineIndex < playUrls.length - 1) {
+        mediaErrorRetryCount = 0;
+        _lastLineRefreshCount = 0;
+        Log.d("当前线路失败，切换下一条线路");
+        changePlayLine(currentLineIndex + 1);
+        return;
+      }
+
+      // 最后一条线路：重新拉取地址并签名再试两轮（斗鱼/虎牙常见兜底）
+      if (_lastLineRefreshCount < 2) {
+        _lastLineRefreshCount += 1;
+        Log.d("最后一条线路失败，重新获取播放地址（$_lastLineRefreshCount/2）");
+        await Future.delayed(Duration(seconds: _lastLineRefreshCount));
+        await refreshPlayback();
+        return;
+      }
+
+      if (isEnd) {
+        liveStatus.value = false;
+      } else {
+        errorMsg.value = "播放失败";
+        SmartDialog.showToast("播放失败${error == null ? "" : ":$error"}");
+      }
+    } finally {
+      _handlingPlaybackInterruption = false;
+    }
+  }
+
+  // ---------------------------------------------------------------
+  // 播放看门狗：播放器不报错但画面停滞/持续缓冲时自动恢复
+  // ---------------------------------------------------------------
+  Timer? _playbackWatchdogTimer;
+  Duration? _lastWatchdogPosition;
+  int _watchdogStuckSamples = 0;
+  int _watchdogBufferSamples = 0;
+  int _watchdogHealthySamples = 0;
+  DateTime? _watchdogArmedAt;
+  DateTime? _lastAutoRecoveryAt;
+  bool _watchdogRecovering = false;
+  bool _autoRecoveryPaused = false;
+  final List<DateTime> _autoRecoveryTimes = [];
+
+  static const Duration _autoRecoveryWindow = Duration(minutes: 5);
+  static const int _maxAutoRecoveriesPerWindow = 12;
+  static const Duration _autoRecoveryMinInterval = Duration(seconds: 8);
+  static const int _watchdogHealthyResetSamples = 15; // 2 秒/次，约 30 秒
+
+  void _startPlaybackWatchdog() {
+    _playbackWatchdogTimer?.cancel();
+    _playbackWatchdogTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _playbackWatchdogTick(),
+    );
+  }
+
+  void _armPlaybackWatchdog() {
+    _lastWatchdogPosition = null;
+    _watchdogStuckSamples = 0;
+    _watchdogBufferSamples = 0;
+    // 刚打开/切线路时给缓冲留出余量，避免误判
+    _watchdogArmedAt = DateTime.now().add(const Duration(seconds: 8));
+  }
+
+  void _resetWatchdogSamples() {
+    _lastWatchdogPosition = null;
+    _watchdogStuckSamples = 0;
+    _watchdogBufferSamples = 0;
+    _watchdogHealthySamples = 0;
+  }
+
+  bool _canWatchPlayback() {
+    if (!liveStatus.value ||
+        loadError.value ||
+        detail.value == null ||
+        _refreshingPlayback ||
+        _watchdogRecovering ||
+        _autoRecoveryPaused) {
+      return false;
+    }
+    return true;
+  }
+
+  void _playbackWatchdogTick() {
+    if (!_canWatchPlayback()) {
+      _resetWatchdogSamples();
+      return;
+    }
+    final armedAt = _watchdogArmedAt;
+    if (armedAt != null && DateTime.now().isBefore(armedAt)) {
+      _resetWatchdogSamples();
+      return;
+    }
+    final state = player.state;
+    // 暂停、播放结束、尚未开始播放时不参与判定
+    if (!state.playing || state.completed) {
+      _resetWatchdogSamples();
       return;
     }
 
-    if (playUrls.length - 1 == currentLineIndex) {
-      errorMsg.value = "播放失败";
-      SmartDialog.showToast("播放失败:$error");
+    final position = state.position;
+    final foreground = !isBackground;
+    final stuckThreshold = foreground ? 2 : 4;
+    final bufferThreshold = foreground ? 3 : 5;
+
+    final advanced =
+        _lastWatchdogPosition == null || position > _lastWatchdogPosition!;
+    if (advanced && position > Duration.zero) {
+      _watchdogStuckSamples = 0;
+      _watchdogHealthySamples += 1;
+      if (_watchdogHealthySamples >= _watchdogHealthyResetSamples) {
+        _watchdogHealthySamples = 0;
+        _autoRecoveryTimes.clear();
+        _autoRecoveryPaused = false;
+      }
+    } else if (!advanced && position > Duration.zero) {
+      _watchdogHealthySamples = 0;
+      _watchdogStuckSamples += 1;
     } else {
-      //currentLineIndex += 1;
-      //setPlayer();
-      changePlayLine(currentLineIndex + 1);
+      _watchdogHealthySamples = 0;
     }
+    _lastWatchdogPosition = position;
+
+    if (state.buffering) {
+      _watchdogBufferSamples += 1;
+    } else {
+      _watchdogBufferSamples = 0;
+    }
+
+    if (_watchdogStuckSamples >= stuckThreshold) {
+      _handlePlaybackStall("播放停滞");
+    } else if (_watchdogBufferSamples >= bufferThreshold) {
+      _handlePlaybackStall("持续缓冲");
+    }
+  }
+
+  Future<void> _handlePlaybackStall(String reason) async {
+    _resetWatchdogSamples();
+    if (!_canWatchPlayback()) {
+      return;
+    }
+    final now = DateTime.now();
+    final last = _lastAutoRecoveryAt;
+    if (last != null && now.difference(last) < _autoRecoveryMinInterval) {
+      return;
+    }
+    _pruneAutoRecoveryTimes();
+    if (_autoRecoveryTimes.length >= _maxAutoRecoveriesPerWindow) {
+      _pauseAutoRecovery("播放多次自动恢复失败，已暂停自动恢复，请手动刷新或切换线路");
+      return;
+    }
+    _lastAutoRecoveryAt = now;
+    _autoRecoveryTimes.add(now);
+    _watchdogRecovering = true;
+    Log.d("播放看门狗：$reason，尝试自动恢复");
+    try {
+      await refreshPlayback();
+    } finally {
+      _watchdogRecovering = false;
+      _resetWatchdogSamples();
+    }
+  }
+
+  void _pruneAutoRecoveryTimes() {
+    final now = DateTime.now();
+    _autoRecoveryTimes.removeWhere(
+      (time) => now.difference(time) > _autoRecoveryWindow,
+    );
+  }
+
+  void _pauseAutoRecovery(String message) {
+    _autoRecoveryPaused = true;
+    _watchdogRecovering = false;
+    _resetWatchdogSamples();
+    SmartDialog.showToast(message);
+  }
+
+  /// 用户手动切换线路/清晰度或刷新时，重置自动恢复的熔断状态
+  void _resetPlaybackRecoveryState() {
+    _autoRecoveryPaused = false;
+    _autoRecoveryTimes.clear();
+    mediaErrorRetryCount = 0;
+    _lastLineRefreshCount = 0;
+    _lastPlaybackRefresh = null;
+    _lastAutoRecoveryAt = null;
+    _resetWatchdogSamples();
   }
 
   /// 读取SC
@@ -831,6 +1154,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
         children: [
           DanmuSettingsView(
             danmakuController: danmakuController,
+            siteId: site.id,
             onTapDanmuShield: () {
               Get.back();
               showDanmuShield();
@@ -913,7 +1237,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
           Get.back();
           //currentLineIndex = i;
           //setPlayer();
-          changePlayLine(e ?? 0);
+          changePlayLine(e ?? 0, userInitiated: true);
         },
         child: ListView.builder(
           itemCount: playUrls.length,
@@ -1291,7 +1615,11 @@ ${error?.stackTrace}''');
     _danmakuFlushTimer = null;
     _danmakuAggregator.clear();
     hotDanmakuWords.clear();
+    _clearDanmuDedupeState();
+    _cancelPendingDanmakuTimers();
     _liveDurationTimer?.cancel(); // 页面关闭时取消定时器
+    _playbackWatchdogTimer?.cancel();
+    _playbackWatchdogTimer = null;
     super.onClose();
   }
 }
